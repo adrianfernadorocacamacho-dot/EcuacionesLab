@@ -11,50 +11,13 @@ export class CalculadoraController {
     this.resolutor = resolutorService;
     this.api = backendApiAdapter;
     this.audio = audioController;
-    this.modo = "custom"; // Modo predeterminado: Entrada Libre & Problemario
-  }
-
-  cambiarModo(modo) {
-    this.modo = modo;
-    const btnPreset = document.getElementById("btnModePreset");
-    const btnCustom = document.getElementById("btnModeCustom");
-    const areaPreset = document.getElementById("presetControlsArea");
-    const areaCustom = document.getElementById("customControlsArea");
-    if (modo === "custom") {
-      if (btnCustom) btnCustom.classList.add("active");
-      if (btnPreset) btnPreset.classList.remove("active");
-      if (areaPreset) areaPreset.style.display = "none";
-      if (areaCustom) areaCustom.style.display = "block";
-    } else {
-      if (btnPreset) btnPreset.classList.add("active");
-      if (btnCustom) btnCustom.classList.remove("active");
-      if (areaPreset) areaPreset.style.display = "block";
-      if (areaCustom) areaCustom.style.display = "none";
-    }
+    this.modo = "custom";
   }
 
   inicializar() {
-    const btnPreset = document.getElementById("btnModePreset");
-    const btnCustom = document.getElementById("btnModeCustom");
-
-    if (btnPreset && btnCustom) {
-      btnPreset.addEventListener("click", () => {
-        this.cambiarModo("preset");
-        if (this.audio) this.audio.click();
-        this.resolver();
-      });
-
-      btnCustom.addEventListener("click", () => {
-        this.cambiarModo("custom");
-        if (this.audio) this.audio.click();
-        this.resolver();
-      });
-    }
-
     // Chips de ejemplos rápidos
     document.querySelectorAll(".example-chip").forEach(chip => {
       chip.addEventListener("click", () => {
-        this.cambiarModo("custom");
         const eq = chip.dataset.eq;
         const input = document.getElementById("customEquationInput");
         if (input) input.value = eq;
@@ -63,16 +26,7 @@ export class CalculadoraController {
       });
     });
 
-    // Selector de tipo de ecuación
-    const solverType = document.getElementById("solverType");
-    if (solverType) {
-      solverType.addEventListener("change", () => {
-        this._actualizarEtiquetasParametros(solverType.value);
-        this.resolver();
-      });
-    }
-
-    // Botón principal de resolver
+    // Botón principal de resolver y botón rápido "Ir"
     const btnResolver = document.getElementById("solveButton");
     if (btnResolver) {
       btnResolver.addEventListener("click", () => {
@@ -80,6 +34,16 @@ export class CalculadoraController {
         this.resolver();
       });
     }
+
+    const quickGoBtn = document.getElementById("quickGoButton");
+    if (quickGoBtn) {
+      quickGoBtn.addEventListener("click", () => {
+        if (this.audio) this.audio.click();
+        this.resolver();
+      });
+    }
+
+    this._inicializarTecladoMatematico();
 
     // Enter en input de ecuación libre
     const customInput = document.getElementById("customEquationInput");
@@ -93,91 +57,43 @@ export class CalculadoraController {
       });
     }
 
-    // Inputs numéricos en tiempo real
-    ["paramA", "paramB", "initialX0", "initialY0", "initialY1"].forEach(id => {
+    // Condiciones iniciales en tiempo real
+    ["initialX0", "initialY0"].forEach(id => {
       document.getElementById(id)?.addEventListener("input", () => this.resolver());
     });
   }
 
-  _actualizarEtiquetasParametros(tipo) {
-    const colB = document.getElementById("paramSecondCol");
-    const cond2 = document.getElementById("secondOrderCond");
-    const lblA = document.getElementById("labelParamA");
-    const lblB = document.getElementById("labelParamB");
-
-    if (tipo === "exp") {
-      if (lblA) lblA.textContent = "Tasa k";
-      if (colB) colB.style.display = "none";
-      if (cond2) cond2.style.display = "none";
-    } else if (tipo === "cooling") {
-      if (lblA) lblA.textContent = "Constante k";
-      if (lblB) lblB.textContent = "Temp. Ambiente Ta";
-      if (colB) colB.style.display = "block";
-      if (cond2) cond2.style.display = "none";
-    } else if (tipo === "linear") {
-      if (lblA) lblA.textContent = "Coeficiente a";
-      if (lblB) lblB.textContent = "Término constante b";
-      if (colB) colB.style.display = "block";
-      if (cond2) cond2.style.display = "none";
-    } else if (tipo === "power") {
-      if (lblA) lblA.textContent = "Coeficiente a";
-      if (lblB) lblB.textContent = "Exponente n (entero)";
-      if (colB) colB.style.display = "block";
-      if (cond2) cond2.style.display = "none";
-    } else if (tipo === "harmonic") {
-      if (lblA) lblA.textContent = "Frecuencia angular ω²";
-      if (colB) colB.style.display = "none";
-      if (cond2) cond2.style.display = "block";
-    }
-  }
-
   async resolver() {
-    const x0 = Number(document.getElementById("initialX0")?.value) || 0;
-    const y0 = Number(document.getElementById("initialY0")?.value) || 1;
-    const y1 = Number(document.getElementById("initialY1")?.value) || 0;
+    const x0Raw = document.getElementById("initialX0")?.value;
+    const x0 = x0Raw !== undefined && x0Raw.trim() !== "" && !Number.isNaN(Number(x0Raw)) ? Number(x0Raw) : 0;
+    const y0Raw = document.getElementById("initialY0")?.value;
+    const y0 = y0Raw !== undefined && y0Raw.trim() !== "" && !Number.isNaN(Number(y0Raw)) ? Number(y0Raw) : null;
+    const equation = (document.getElementById("customEquationInput")?.value || "").trim();
+    if (!equation) return;
 
     // Intentar resolver en backend (SymPy)
     if (this.api && this.api.estaConectado) {
       const payload = {
-        type: this.modo,
+        type: "custom",
+        equation,
         x0,
-        y0,
-        y1
+        y0
       };
-      if (this.modo === "custom") {
-        payload.equation = (document.getElementById("customEquationInput")?.value || "").trim();
-        if (!payload.equation) return;
-      } else {
-        const val = document.getElementById("solverType")?.value || "exp";
-        const a = Number(document.getElementById("paramA")?.value) || 2;
-        const b = Number(document.getElementById("paramB")?.value) || 4;
-        payload.type = val;
-        payload.model = val;
-        payload.k = a;
-        payload.a = a;
-        payload.b = b;
-        payload.n = Math.floor(b);
-        payload.Ta = b;
-        payload.omega2 = a;
-      }
 
       const res = await this.api.resolverEcuacion(payload);
       if (res) {
         if (res.exito) {
           this.renderizarResultado(res.data);
           return;
-        } else if (this.modo === "custom") {
+        } else {
           this.renderizarError(res.error, res.detalles);
           return;
         }
       }
     }
 
-    // Fallback al servicio de dominio cliente
-    const tipo = document.getElementById("solverType")?.value || "exp";
-    const a = Number(document.getElementById("paramA")?.value) || 2;
-    const b = Number(document.getElementById("paramB")?.value) || 4;
-    const resultado = this.resolutor.resolverAnalitico({ tipo, a, b, x0, y0, y1 });
+    // Fallback al servicio de dominio cliente si no hay servidor
+    const resultado = this.resolutor.resolverAnalitico({ tipo: "exp", a: 2, b: 4, x0, y0: y0 ?? 1, y1: 0 });
     this.renderizarResultado(resultado);
   }
 
@@ -189,6 +105,8 @@ export class CalculadoraController {
     if (eqBox) {
       KatexAdapter.renderizar(eqBox, data.latex_eq || data.equation_input || "y' = f(x, y)", true);
     }
+
+    this._renderizarClasificacion(data.classification, data.method_name);
 
     const stepsContainer = document.getElementById("solutionSteps");
     if (stepsContainer) {
@@ -305,6 +223,9 @@ export class CalculadoraController {
     const solTitle = document.getElementById("solutionTitle");
     if (solTitle) solTitle.textContent = "Error de Sintaxis / Resolución";
 
+    const classBox = document.getElementById("equationClassificationBox");
+    if (classBox) classBox.style.display = "none";
+
     const eqBox = document.getElementById("latexEquation");
     if (eqBox) {
       eqBox.textContent = document.getElementById("customEquationInput")?.value || "y' = f(x, y)";
@@ -359,6 +280,105 @@ export class CalculadoraController {
     const tieneSintaxisMath = str.includes("\\") || str.includes("=") || 
                               /\b(dy|dx|y\(x\)|C_\d|C\d|exp|ln)\b/.test(str);
     return tieneSintaxisMath;
+  }
+
+  _inicializarTecladoMatematico() {
+    const input = document.getElementById("customEquationInput");
+    const keypad = document.getElementById("mathKeypad");
+    if (!input || !keypad) return;
+
+    keypad.querySelectorAll(".kp-btn[data-insert]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const snippet = btn.dataset.insert || "";
+        const cursorOffset = Number(btn.dataset.cursor || 0);
+        const start = input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? input.value.length;
+        const current = input.value;
+        input.value = current.slice(0, start) + snippet + current.slice(end);
+        const nextPos = Math.max(0, start + snippet.length + cursorOffset);
+        input.focus();
+        input.setSelectionRange(nextPos, nextPos);
+        if (this.audio) this.audio.click();
+      });
+    });
+
+    const btnBackspace = document.getElementById("btnKeypadBackspace");
+    if (btnBackspace) {
+      btnBackspace.addEventListener("click", () => {
+        const start = input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? input.value.length;
+        if (start !== end) {
+          input.value = input.value.slice(0, start) + input.value.slice(end);
+          input.setSelectionRange(start, start);
+        } else if (start > 0) {
+          input.value = input.value.slice(0, start - 1) + input.value.slice(start);
+          input.setSelectionRange(start - 1, start - 1);
+        }
+        input.focus();
+      });
+    }
+
+    const btnClear = document.getElementById("btnClearEq");
+    if (btnClear) {
+      btnClear.addEventListener("click", () => {
+        input.value = "";
+        input.focus();
+        if (this.audio) this.audio.click();
+      });
+    }
+
+    const btnToggle = document.getElementById("btnToggleKeypad");
+    const extraRow = document.getElementById("extraKeypadRow");
+    if (btnToggle && extraRow) {
+      btnToggle.addEventListener("click", () => {
+        const visible = extraRow.style.display !== "none";
+        extraRow.style.display = visible ? "none" : "grid";
+        btnToggle.textContent = visible ? "Más símbolos ▾" : "Menos símbolos ▴";
+      });
+    }
+  }
+
+  _renderizarClasificacion(classification, methodName) {
+    const box = document.getElementById("equationClassificationBox");
+    const titleEl = document.getElementById("classBadgeTitle");
+    const pillsEl = document.getElementById("classMetaPills");
+    const reasonEl = document.getElementById("classReasonText");
+    if (!box || !titleEl || !pillsEl || !reasonEl) return;
+
+    if (!classification && !methodName) {
+      box.style.display = "none";
+      return;
+    }
+
+    const info = classification || {
+      clase: methodName,
+      orden: "—",
+      linealidad: "—",
+      homogeneidad: "—",
+      metodo: methodName,
+      razon: ""
+    };
+
+    titleEl.textContent = info.clase || methodName || "Ecuación Diferencial";
+    pillsEl.innerHTML = "";
+    const etiquetas = [
+      { label: "Orden", val: info.orden },
+      { label: "Linealidad", val: info.linealidad },
+      { label: "Homogeneidad", val: info.homogeneidad },
+      { label: "Método", val: info.metodo }
+    ];
+    etiquetas.forEach(item => {
+      if (item.val && item.val !== "—") {
+        const span = document.createElement("span");
+        span.className = "class-meta-pill";
+        span.textContent = `${item.label}: ${item.val}`;
+        pillsEl.appendChild(span);
+      }
+    });
+
+    reasonEl.textContent = info.razon || (info.forma_estandar ? `Forma estándar: ${info.forma_estandar}` : "");
+    reasonEl.style.display = reasonEl.textContent ? "block" : "none";
+    box.style.display = "block";
   }
 }
 

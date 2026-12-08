@@ -435,22 +435,67 @@
               <span class="feature-icon blue"><svg class="ui-icon" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
               <div>
                 <h3 style="margin: 0; font-size: 16px;">Configurar Ecuación</h3>
-                <small style="color: #94a3b8; font-size: 11px;">Elige un modelo guiado o escribe tu propia ecuación libre</small>
+                <small style="color: #94a3b8; font-size: 11px;">Escribe tu ecuación o elige un ejemplo para resolverla paso a paso</small>
               </div>
             </div>
 
-            <div class="solver-mode-selector">
-              <button type="button" class="mode-btn active" id="btnModeCustom">
-                <svg class="ui-icon" viewBox="0 0 24 24" style="width:14px; height:14px; margin-right:4px;"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/></svg>
-                Entrada Libre & Problemario
-              </button>
-              <button type="button" class="mode-btn" id="btnModePreset">Modelos Guiados</button>
-            </div>
-
-            <!-- CONTROLES MODO CUSTOM (ENTRADA LIBRE & PROBLEMARIO) -->
+            <!-- CONTROLES ENTRADA LIBRE & PROBLEMARIO -->
             <div id="customControlsArea">
-              <label for="customEquationInput">Escribe tu ecuación diferencial (o algebraica):</label>
-              <input type="text" id="customEquationInput" placeholder="Ej: (D^2 - 2D + 2)^3 y = 0, (6x^2 - 7y^2)dx - 14xy dy = 0" value="(D^2 - 2D + 2)^3 y = 0">
+              <div class="keypad-header-bar">
+                <label for="customEquationInput" style="margin: 0;">Escribe tu ecuación diferencial (o algebraica):</label>
+                <div class="keypad-header-actions">
+                  <button type="button" class="keypad-mini-btn" id="btnToggleKeypad" title="Mostrar u ocultar más símbolos">Más símbolos ▾</button>
+                  <button type="button" class="keypad-mini-btn danger" id="btnClearEq" title="Limpiar entrada">Limpiar</button>
+                </div>
+              </div>
+
+              <!-- TECLADO MATEMÁTICO RÁPIDO (ESTILO CALCULADORA CIENTÍFICA / EDO) -->
+              <div class="math-keypad" id="mathKeypad">
+                <div class="keypad-row">
+                  <button type="button" class="kp-btn" data-insert="^2" data-cursor="0" title="Al cuadrado">x²</button>
+                  <button type="button" class="kp-btn" data-insert="^" data-cursor="0" title="Exponente">xⁿ</button>
+                  <button type="button" class="kp-btn" data-insert="sqrt()" data-cursor="-1" title="Raíz cuadrada">√□</button>
+                  <button type="button" class="kp-btn" data-insert="/" data-cursor="0" title="Fracción / División">□/□</button>
+                  <button type="button" class="kp-btn" data-insert="*" data-cursor="0" title="Multiplicación">·</button>
+                  <button type="button" class="kp-btn" data-insert="()" data-cursor="-1" title="Paréntesis">( □ )</button>
+                  <button type="button" class="kp-btn" data-insert="e^()" data-cursor="-1" title="Exponencial">eˣ</button>
+                  <button type="button" class="kp-btn" data-insert="ln()" data-cursor="-1" title="Logaritmo natural">ln</button>
+                  <button type="button" class="kp-btn" data-insert="sen()" data-cursor="-1" title="Seno">sen</button>
+                  <button type="button" class="kp-btn" data-insert="cos()" data-cursor="-1" title="Coseno">cos</button>
+                  <button type="button" class="kp-btn" data-insert="pi" data-cursor="0" title="Pi">π</button>
+                  <button type="button" class="kp-btn" data-insert="t" data-cursor="0" title="Variable t">t</button>
+                </div>
+                <div class="keypad-row">
+                  <button type="button" class="kp-btn kp-accent" data-insert="y'" data-cursor="0" title="Primera derivada y'">y'</button>
+                  <button type="button" class="kp-btn kp-accent" data-insert="y''" data-cursor="0" title="Segunda derivada y''">y''</button>
+                  <button type="button" class="kp-btn kp-accent" data-insert="dy/dx" data-cursor="0" title="Derivada dy/dx">dy/dx</button>
+                  <button type="button" class="kp-btn kp-accent" data-insert="d^2y/dx^2" data-cursor="0" title="Segunda derivada d²y/dx²">d²y/dx²</button>
+                  <button type="button" class="kp-btn" data-insert="dx" data-cursor="0" title="Diferencial dx">dx</button>
+                  <button type="button" class="kp-btn" data-insert="dy" data-cursor="0" title="Diferencial dy">dy</button>
+                  <button type="button" class="kp-btn kp-accent" data-insert="D" data-cursor="0" title="Operador diferencial D">D</button>
+                  <button type="button" class="kp-btn kp-accent" data-insert="D^2" data-cursor="0" title="Operador D²">D²</button>
+                  <button type="button" class="kp-btn" data-insert=" = " data-cursor="0" title="Signo igual">=</button>
+                  <button type="button" class="kp-btn kp-pvi" data-insert="; y(0)=1, y'(0)=0" data-cursor="0" title="Agregar condición inicial PVI">PVI</button>
+                </div>
+                <div class="keypad-row keypad-extra" id="extraKeypadRow" style="display: none;">
+                  <button type="button" class="kp-btn" data-insert="dy/dt" data-cursor="0" title="Derivada respecto a t">dy/dt</button>
+                  <button type="button" class="kp-btn" data-insert="d^2y/dt^2" data-cursor="0" title="Segunda derivada respecto a t">d²y/dt²</button>
+                  <button type="button" class="kp-btn" data-insert="dx/dy" data-cursor="0" title="Derivada dx/dy">dx/dy</button>
+                  <button type="button" class="kp-btn" data-insert="tg()" data-cursor="-1" title="Tangente">tg</button>
+                  <button type="button" class="kp-btn" data-insert="ctg()" data-cursor="-1" title="Cotangente">ctg</button>
+                  <button type="button" class="kp-btn" data-insert="y^2" data-cursor="0" title="y al cuadrado (Bernoulli)">y²</button>
+                  <button type="button" class="kp-btn" data-insert="y^3" data-cursor="0" title="y al cubo">y³</button>
+                  <button type="button" class="kp-btn" data-insert="x^2" data-cursor="0" title="x al cuadrado">x²</button>
+                  <button type="button" class="kp-btn kp-backspace" id="btnKeypadBackspace" title="Borrar último carácter">⌫</button>
+                </div>
+              </div>
+
+              <!-- PÍLDORAS DE MÉTODOS REMOVIDAS A PETICIÓN DEL USUARIO -->
+
+              <div class="equation-input-row">
+                <input type="text" id="customEquationInput" placeholder="Ej: (D^2 - 2D + 2)^3 y = 0, (6x^2 - 7y^2)dx - 14xy dy = 0" value="(D^2 - 2D + 2)^3 y = 0">
+                <button type="button" class="quick-go-btn" id="quickGoButton" title="Resolver ecuación">Ir</button>
+              </div>
               
               <div class="input-examples">
                 <div class="problemario-cat-title"><svg class="ui-icon" viewBox="0 0 24 24" style="width:13px; height:13px; color:#38bdf8;"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/></svg> Libro FIME - Ejercicios Principales:</div>
@@ -463,41 +508,17 @@
                 <button type="button" class="example-chip" data-eq="(D^2 - D - 2)y = sen(2x)">(D² - D - 2)y = sen(2x)</button>
                 <button type="button" class="example-chip" data-eq="(D^2 + 2D + 1)y = 0 ; y = 1, Dy = -1 cuando x = 0">(D² + 2D + 1)y = 0 (PVI)</button>
 
-                <div class="problemario-cat-title">Capítulo 2 (1er Orden):</div>
+                <div class="problemario-cat-title">Capítulo 2 (1er Orden y Clases de EDO):</div>
                 <button type="button" class="example-chip" data-eq="(6x^2 - 7y^2)dx - 14xy dy = 0">(6x² - 7y²)dx - 14xy dy = 0</button>
                 <button type="button" class="example-chip" data-eq="(2x cos y + 3x^2 y)dx + (x^3 - x^2 sen y - y)dy = 0">(2x cos y + 3x²y)dx + ... = 0</button>
                 <button type="button" class="example-chip" data-eq="5x^4 dx + 20y^19 dy = 0">5x⁴ dx + 20y¹⁹ dy = 0</button>
                 <button type="button" class="example-chip" data-eq="dy/dx - 3y = 6">dy/dx - 3y = 6</button>
                 <button type="button" class="example-chip" data-eq="dx/dy = 2x">dx/dy = 2x</button>
+                <button type="button" class="example-chip" data-eq="dy/dx + y/x = x*y^2">dy/dx + y/x = xy² (Bernoulli)</button>
+                <button type="button" class="example-chip" data-eq="y' = (x + y)^2">y' = (x + y)² (Sustitución)</button>
                 <button type="button" class="example-chip" data-eq="5x + 3 = 4x + 6">5x + 3 = 4x + 6</button>
               </div>
-              <small style="display: block; margin-top: 10px; color: #94a3b8; font-size: 11px;">Sintaxis natural UANL: soporta <code>M dx + N dy = 0</code>, <code>(D² + aD + b)y = g(x)</code>, <code>dy/dx</code>, <code>dx/dy</code>, funciones en español (<code>sen</code>, <code>tg</code>, <code>ctg</code>) y potencias con o sin <code>^</code>.</small>
-            </div>
-
-            <!-- CONTROLES MODO PRESET (MODELOS GUIADOS) -->
-            <div id="presetControlsArea" style="display: none;">
-              <label for="solverType">Tipo de Ecuación Diferencial:</label>
-              <select id="solverType">
-                <option value="exp">Crecimiento / Decaimiento (y' = k·y)</option>
-                <option value="cooling">Enfriamiento de Newton (y' = -k·(y - Ta))</option>
-                <option value="linear">Lineal de 1er Orden (y' + a·y = b)</option>
-                <option value="harmonic">Oscilador Armónico Libre (y'' + ω²·y = 0)</option>
-                <option value="power">Potencial Simple (y' = a·x^n)</option>
-              </select>
-
-              <div class="input-row" id="paramsRow1" style="margin-top: 12px;">
-                <div>
-                  <label id="labelParamA" for="paramA">Tasa k</label>
-                  <input type="number" id="paramA" value="2" step="0.5">
-                </div>
-                <div id="paramSecondCol" style="display: none;">
-                  <label id="labelParamB" for="paramB">Parámetro b</label>
-                  <input type="number" id="paramB" value="4" step="0.5">
-                </div>
-              </div>
-              <div style="margin-top: 10px; font-size: 11.5px; color: #94a3b8;">
-                <svg class="ui-icon spark-icon" viewBox="0 0 24 24" style="width:13px; height:13px; color:var(--yellow); vertical-align:middle; margin-right:3px;"><path d="M12 2l2.4 6.9L21.3 11l-6.9 2.1L12 20l-2.4-6.9L2.7 11l6.9-2.1z"/></svg> ¿Buscas los ejercicios del Problemario UANL? Haz clic en la pestaña <strong>Entrada Libre & Problemario</strong> arriba.
-              </div>
+              <small style="display: block; margin-top: 10px; color: #94a3b8; font-size: 11px;">Sintaxis natural: soporta <code>y'</code>, <code>y''</code>, <code>dy/dx</code>, <code>dy/dt</code>, <code>M dx + N dy = 0</code>, <code>(D² + aD + b)y = g(x)</code>, <code>sen</code>, <code>tg</code>, <code>ctg</code> y condiciones iniciales <code>; y(0)=1</code>.</small>
             </div>
 
             <!-- SECCIÓN CONDICIONES INICIALES -->
@@ -512,10 +533,6 @@
                   <label for="initialY0">Valor y(x₀)</label>
                   <input type="number" id="initialY0" value="1" step="0.5">
                 </div>
-              </div>
-              <div id="secondOrderCond" style="display: none; margin-top: 10px;">
-                <label id="labelInitialY1" for="initialY1">Derivada y'(x₀)</label>
-                <input type="number" id="initialY1" value="0" step="0.5">
               </div>
             </div>
 
@@ -533,6 +550,15 @@
             <h3 id="solutionTitle" style="margin-top: 0;">Procedimiento y Solución Paso a Paso</h3>
             
             <div class="equation-display-box" id="latexEquation"></div>
+
+            <div class="equation-classification-card" id="equationClassificationBox" style="display: none;">
+              <div class="class-card-top">
+                <span class="class-eyebrow">CLASE DE ECUACIÓN IDENTIFICADA</span>
+                <strong class="class-title" id="classBadgeTitle">—</strong>
+              </div>
+              <div class="class-meta-pills" id="classMetaPills"></div>
+              <p class="class-reason" id="classReasonText"></p>
+            </div>
 
             <div class="solution-steps" id="solutionSteps">
               <!-- Pasos generados analíticamente -->

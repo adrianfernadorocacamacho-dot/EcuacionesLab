@@ -22,13 +22,14 @@ C1, C2, C3, C4, C5, C6 = sp.symbols('C1 C2 C3 C4 C5 C6')
 m = sp.Symbol('m')
 u = sp.Symbol('u')
 v = sp.Symbol('v')
-t = sp.Symbol('t', positive=True)
+t = sp.Symbol('t')
+_t_scale = sp.Symbol('_t_scale', positive=True)
 
 __dx__ = sp.Symbol('__dx__')
 __dy__ = sp.Symbol('__dy__')
 
 LOCAL_DICT = {
-    'x': x, 'y': y, 'C': C, 'c': C,
+    'x': x, 'y': y, 't': t, 'C': C, 'c': C,
     'C1': C1, 'C2': C2, 'C3': C3, 'C4': C4,
     'm': m, 'u': u, 'v': v,
     '__dx__': __dx__, '__dy__': __dy__,
@@ -48,7 +49,20 @@ TRANSFORMATIONS = standard_transformations + (implicit_multiplication_applicatio
 def clean_and_normalize(s):
     """Normaliza caracteres tipográficos, funciones en español y exponentes unicode."""
     s = s.strip()
-    s = s.replace('−', '-').replace('–', '-').replace('·', '*').replace('×', '*')
+    s = (
+        s.replace('−', '-')
+        .replace('–', '-')
+        .replace('·', '*')
+        .replace('×', '*')
+        .replace('÷', '/')
+        .replace('′', "'")
+        .replace('’', "'")
+        .replace('π', 'pi')
+        .replace('∞', 'oo')
+    )
+    # Raíz cuadrada unicode: √(expr) o √x
+    s = re.sub(r'√\s*\(', 'sqrt(', s)
+    s = re.sub(r'√\s*([a-zA-Z0-9_]+)', r'sqrt(\1)', s)
     
     # Exponentes unicode
     unicode_powers = {
@@ -135,6 +149,48 @@ def make_step(num, titulo, explicacion, latex='', nota=''):
         'nota': nota,
         'descripcion': desc
     }
+
+
+def make_classification(clase, orden, linealidad, homogeneidad, metodo, forma_estandar='', razon=''):
+    """Construye los metadatos de clasificación de la ecuación para mostrarlos en la UI y en el paso 1."""
+    return {
+        "clase": clase,
+        "orden": orden,
+        "linealidad": linealidad,
+        "homogeneidad": homogeneidad,
+        "metodo": metodo,
+        "forma_estandar": forma_estandar,
+        "razon": razon,
+    }
+
+
+def prepend_classification_step(steps, classification, eq_latex=''):
+    """Inserta un Paso 1 explícito de clasificación y renumera todos los pasos consecutivamente."""
+    resumen = (
+        f"Clase identificada: {classification['clase']}\n"
+        f"• Orden: {classification['orden']}\n"
+        f"• Linealidad: {classification['linealidad']}\n"
+        f"• Homogeneidad: {classification['homogeneidad']}\n"
+        f"• Método de resolución: {classification['metodo']}"
+    )
+    if classification.get("razon"):
+        resumen += f"\n\nPor qué pertenece a esta clase: {classification['razon']}"
+
+    step1 = make_step(
+        1,
+        f"Clasificación de la EDO: {classification['clase']}",
+        resumen,
+        eq_latex or classification.get("forma_estandar", ""),
+        classification.get("forma_estandar", "")
+        and f"Forma característica: {classification['forma_estandar']}"
+        or ""
+    )
+    renumbered = [step1]
+    for idx, st in enumerate(steps, start=2):
+        st_copy = dict(st)
+        st_copy["num"] = idx
+        renumbered.append(st_copy)
+    return renumbered
 
 
 def safe_plot_points(sol_expr, x_sym, y_sym, x0=0.0):
@@ -532,15 +588,32 @@ def solve_operator_d(eq_str, x0=0.0, y0=None, y1=None, y2=None):
         op_clean_latex = sp.latex(parse_expr(op_s.replace('^', '**'), local_dict={'D': sp.Symbol('D')}, transformations=TRANSFORMATIONS))
     except Exception:
         op_clean_latex = op_s
-    
+
+    eq_latex = f"\\left({op_clean_latex}\\right)y = {sp.latex(g_x)}"
+    hom_label = "Homogénea" if g_x == 0 else "No Homogénea"
+    orden_label = f"{order}er Orden" if order == 1 else (f"{order}° Orden")
+    classification = make_classification(
+        clase=f"EDO Lineal de {orden_label} con Coeficientes Constantes ({hom_label})",
+        orden=orden_label,
+        linealidad="Lineal",
+        homogeneidad=hom_label,
+        metodo="Operador D + Ecuación Característica" + (" + Coeficientes Indeterminados" if g_x != 0 else ""),
+        forma_estandar="P(D)y = g(x)",
+        razon=(
+            f"Todas las derivadas de y aparecen de forma lineal (grado 1) con coeficientes constantes y término independiente g(x) = {sp.latex(g_x)}."
+        )
+    )
+    steps = prepend_classification_step(steps, classification, eq_latex)
+
     return {
-        "latex_eq": f"\\left({op_clean_latex}\\right)y = {sp.latex(g_x)}",
+        "latex_eq": eq_latex,
         "latex_general": final_gen_latex,
         "str_general": str(sol_gen_expr),
         "latex_particular": f"y(x) = {sp.latex(sol_part_expr)}" if sol_part_expr is not None else None,
         "str_particular": str(sol_part_expr) if sol_part_expr is not None else None,
         "order": order,
-        "method_name": "Ecuaciones Lineales con Operador D (UANL FIME Cap. 3)",
+        "method_name": f"{classification['clase']} (UANL Cap. 3)",
+        "classification": classification,
         "steps": steps,
         "plot_points": plot_points
     }
@@ -681,15 +754,27 @@ def solve_exact_ode(M, N, x0=0.0, y0=None):
             pass
             
     plot_points = safe_plot_points(Psi - C, x, y, x0=x0)
-    
+    eq_latex = f"\\left({sp.latex(M)}\\right)dx + \\left({sp.latex(N)}\\right)dy = 0"
+    classification = make_classification(
+        clase="Ecuación Diferencial Exacta",
+        orden="1er Orden",
+        linealidad="No Lineal (en general)" if (y in M.free_symbols or sp.diff(N, y) != 0) else "Lineal",
+        homogeneidad="N/A (Forma diferencial)",
+        metodo="Función Potencial Ψ(x,y) = C",
+        forma_estandar="M(x,y)dx + N(x,y)dy = 0, con ∂M/∂y = ∂N/∂x",
+        razon=f"Las derivadas parciales cruzadas coinciden: ∂M/∂y = {sp.latex(My)} = ∂N/∂x."
+    )
+    steps = prepend_classification_step(steps, classification, eq_latex)
+
     return {
-        "latex_eq": f"\\left({sp.latex(M)}\\right)dx + \\left({sp.latex(N)}\\right)dy = 0",
+        "latex_eq": eq_latex,
         "latex_general": sol_gen_latex,
         "str_general": f"{Psi} = C",
         "latex_particular": sol_part_latex,
         "str_particular": sol_part_latex,
         "order": 1,
         "method_name": "Ecuaciones Diferenciales Exactas (UANL Sec. 2.5)",
+        "classification": classification,
         "steps": steps,
         "plot_points": plot_points
     }
@@ -707,14 +792,14 @@ def solve_homogeneous_ode(M, N, x0=0.0, y0=None):
     ))
     
     # Probar homogeneidad
-    M_t = sp.simplify(M.subs({x: t*x, y: t*y}))
-    N_t = sp.simplify(N.subs({x: t*x, y: t*y}))
+    M_t = sp.simplify(M.subs({x: _t_scale*x, y: _t_scale*y}))
+    N_t = sp.simplify(N.subs({x: _t_scale*x, y: _t_scale*y}))
     
     steps.append(make_step(
         2,
         'Prueba Pedagógica de Homogeneidad f(tx, ty) = tⁿ f(x,y)',
         'Sustituimos x por tx e y por ty para comprobar que ambos coeficientes son funciones homogéneas del mismo grado:\n'
-        f'• M(tx, ty) = {sp.latex(M_t)}\n• N(tx, ty) = {sp.latex(N_t)}\n\n'
+        f'• M(tx, ty) = {sp.latex(M_t.subs(_t_scale, t))}\n• N(tx, ty) = {sp.latex(N_t.subs(_t_scale, t))}\n\n'
         'Ambos términos escalan con la misma potencia de t, demostrando que la ecuación es HOMOGÉNEA.',
         f"M(tx, ty) = t^n M(x,y), \\quad N(tx, ty) = t^n N(x,y)"
     ))
@@ -793,33 +878,45 @@ def solve_homogeneous_ode(M, N, x0=0.0, y0=None):
     ))
     
     plot_points = safe_plot_points(sol_expr, x, y, x0=x0)
-    
+    eq_latex = f"\\left({sp.latex(M)}\\right)dx + \\left({sp.latex(N)}\\right)dy = 0"
+    classification = make_classification(
+        clase="EDO Homogénea de 1er Orden (Sustitución)",
+        orden="1er Orden",
+        linealidad="No Lineal (en general)",
+        homogeneidad="Homogénea en (x, y)",
+        metodo="Sustitución y = v·x (o x = v·y) → Separable",
+        forma_estandar="M(tx,ty) = tⁿM(x,y), N(tx,ty) = tⁿN(x,y)",
+        razon="M(x,y) y N(x,y) son funciones homogéneas del mismo grado, por lo que dy/dx depende solo de y/x."
+    )
+    steps = prepend_classification_step(steps, classification, eq_latex)
+
     return {
-        "latex_eq": f"\\left({sp.latex(M)}\\right)dx + \\left({sp.latex(N)}\\right)dy = 0",
+        "latex_eq": eq_latex,
         "latex_general": sol_gen_latex,
         "str_general": sol_gen_latex,
         "latex_particular": None,
         "str_particular": None,
         "order": 1,
         "method_name": "Ecuaciones Diferenciales Homogéneas (UANL Sec. 2.2)",
+        "classification": classification,
         "steps": steps,
         "plot_points": plot_points
     }
 
 
-def check_separable(M, N):
+def check_separable(M, N, var_indep=x):
     """
     Comprueba si M(x,y)dx + N(x,y)dy = 0 es de variables separables:
     f1(x)g1(y)dx + f2(x)g2(y)dy = 0  =>  (f1/f2)dx + (g2/g1)dy = 0.
     """
     try:
-        M_fac = sp.factor(M)
-        N_fac = sp.factor(N)
+        M_fac = sp.expand_power_exp(sp.factor(M))
+        N_fac = sp.expand_power_exp(sp.factor(N))
         
         args_M = sp.Mul.make_args(M_fac)
         Mx = sp.Mul(*[a for a in args_M if y not in a.free_symbols])
         My = sp.Mul(*[a for a in args_M if y in a.free_symbols])
-        if x in My.free_symbols or y in Mx.free_symbols:
+        if var_indep in My.free_symbols or y in Mx.free_symbols:
             return None
         if sp.simplify(Mx * My - M) != 0:
             return None
@@ -827,7 +924,7 @@ def check_separable(M, N):
         args_N = sp.Mul.make_args(N_fac)
         Nx = sp.Mul(*[a for a in args_N if y not in a.free_symbols])
         Ny = sp.Mul(*[a for a in args_N if y in a.free_symbols])
-        if x in Ny.free_symbols or y in Nx.free_symbols:
+        if var_indep in Ny.free_symbols or y in Nx.free_symbols:
             return None
         if sp.simplify(Nx * Ny - N) != 0:
             return None
@@ -842,15 +939,16 @@ def check_separable(M, N):
         return None
 
 
-def solve_separable_ode(M, N, sep_info=None, x0=0.0, y0=None):
+def solve_separable_ode(M, N, sep_info=None, var_indep=x, x0=0.0, y0=None):
     """Resuelve ecuaciones diferenciales de variables separables (UANL Sec. 2.1)."""
     steps = []
+    indep_name = str(var_indep)
     
     steps.append(make_step(
         1,
-        'Identificación y Planteamiento (UANL Sec. 2.1)',
-        'Identificamos la ecuación diferencial en forma separable M(x,y)dx + N(x,y)dy = 0:',
-        f"\\left({sp.latex(M)}\\right)dx + \\left({sp.latex(N)}\\right)dy = 0"
+        'Planteamiento en Forma Diferencial (UANL Sec. 2.1)',
+        f'Escribimos la ecuación en forma diferencial M({indep_name},y)d{indep_name} + N({indep_name},y)dy = 0:',
+        f"\\left({sp.latex(M)}\\right)d{indep_name} + \\left({sp.latex(N)}\\right)dy = 0"
     ))
     
     if sep_info and (sep_info['My'] != 1 or sep_info['Nx'] != 1):
@@ -860,17 +958,17 @@ def solve_separable_ode(M, N, sep_info=None, x0=0.0, y0=None):
             2,
             'Factorización y Separación de Variables',
             f'Factorizamos los coeficientes para aislar las funciones de cada variable:\n'
-            f'• M(x,y) = ({sp.latex(Mx)}) · ({sp.latex(My)})\n'
-            f'• N(x,y) = ({sp.latex(Nx)}) · ({sp.latex(Ny)})\n\n'
-            f'Dividimos toda la ecuación entre [{sp.latex(Nx * My)}] para agrupar x con dx e y con dy:',
-            f"\\left({sp.latex(tx)}\\right)dx + \\left({sp.latex(ty)}\\right)dy = 0"
+            f'• M({indep_name},y) = ({sp.latex(Mx)}) · ({sp.latex(My)})\n'
+            f'• N({indep_name},y) = ({sp.latex(Nx)}) · ({sp.latex(Ny)})\n\n'
+            f'Dividimos toda la ecuación entre [{sp.latex(Nx * My)}] para agrupar {indep_name} con d{indep_name} e y con dy:',
+            f"\\left({sp.latex(tx)}\\right)d{indep_name} + \\left({sp.latex(ty)}\\right)dy = 0"
         ))
-        int_M = sp.integrate(tx, x)
+        int_M = sp.integrate(tx, var_indep)
         int_N = sp.integrate(ty, y)
         integrand_M = tx
         integrand_N = ty
     else:
-        int_M = sp.integrate(M, x)
+        int_M = sp.integrate(M, var_indep)
         int_N = sp.integrate(N, y)
         integrand_M = M
         integrand_N = N
@@ -879,7 +977,7 @@ def solve_separable_ode(M, N, sep_info=None, x0=0.0, y0=None):
         len(steps) + 1,
         'Integración Indefinida de Ambos Miembros',
         'Aplicamos el operador integral a cada término:',
-        f"\\int \\left({sp.latex(integrand_M)}\\right)dx + \\int \\left({sp.latex(integrand_N)}\\right)dy = C"
+        f"\\int \\left({sp.latex(integrand_M)}\\right)d{indep_name} + \\int \\left({sp.latex(integrand_N)}\\right)dy = C"
     ))
     
     sol_expr = sp.simplify(int_M + int_N)
@@ -895,27 +993,39 @@ def solve_separable_ode(M, N, sep_info=None, x0=0.0, y0=None):
     sol_part_latex = None
     if y0 is not None:
         try:
-            c_val = sp.simplify(sol_expr.subs({x: sp.nsimplify(x0), y: sp.nsimplify(y0)}))
+            c_val = sp.simplify(sol_expr.subs({var_indep: sp.nsimplify(x0), y: sp.nsimplify(y0)}))
             sol_part_latex = f"{sp.latex(sol_expr)} = {sp.latex(c_val)}"
             steps.append(make_step(
                 len(steps) + 1,
                 'Solución Particular con Condición Inicial (PVI)',
-                f'Sustituimos el punto inicial dado (x₀ = {x0}, y₀ = {y0}) para hallar la constante C:',
+                f'Sustituimos el punto inicial dado ({indep_name}₀ = {x0}, y₀ = {y0}) para hallar la constante C:',
                 f"C = {sp.latex(c_val)} \\implies {sol_part_latex}"
             ))
         except Exception:
             pass
             
-    plot_points = safe_plot_points(sol_expr - C, x, y, x0=x0)
-    
+    plot_points = safe_plot_points(sol_expr - C, var_indep, y, x0=x0)
+    eq_latex = f"\\left({sp.latex(M)}\\right)d{indep_name} + \\left({sp.latex(N)}\\right)dy = 0"
+    classification = make_classification(
+        clase="EDO de Variables Separables",
+        orden="1er Orden",
+        linealidad="No Lineal" if (y in M.free_symbols or y in N.free_symbols) else "Lineal",
+        homogeneidad="N/A (Separable)",
+        metodo="Separación de Variables e Integración Directa",
+        forma_estandar=f"f({indep_name})d{indep_name} + g(y)dy = 0",
+        razon=f"Los coeficientes M({indep_name},y) y N({indep_name},y) se factorizan en productos de funciones de una sola variable ({indep_name} o y)."
+    )
+    steps = prepend_classification_step(steps, classification, eq_latex)
+
     return {
-        "latex_eq": f"\\left({sp.latex(M)}\\right)dx + \\left({sp.latex(N)}\\right)dy = 0",
+        "latex_eq": eq_latex,
         "latex_general": sol_gen_latex,
         "str_general": f"{sol_expr} = C",
         "latex_particular": sol_part_latex,
         "str_particular": sol_part_latex,
         "order": 1,
         "method_name": "Separación de Variables (UANL Sec. 2.1)",
+        "classification": classification,
         "steps": steps,
         "plot_points": plot_points
     }
@@ -974,14 +1084,26 @@ def solve_integrating_factor_ode(M, N, x0=0.0, y0=None):
             'Aplicamos integración por factores diferenciales cruzados según la tabla de la FIME:',
             sp.latex(sym_sol)
         ))
+        eq_latex = f"\\left({sp.latex(M)}\\right)dx + \\left({sp.latex(N)}\\right)dy = 0"
+        classification = make_classification(
+            clase="EDO No Exacta (Factor Integrante)",
+            orden="1er Orden",
+            linealidad="No Lineal (en general)",
+            homogeneidad="N/A (Forma diferencial)",
+            metodo="Factor Integrante μ(x,y)",
+            forma_estandar="μ(M dx + N dy) = 0",
+            razon=f"Las derivadas parciales cruzadas son distintas (∂M/∂y = {sp.latex(My)} ≠ ∂N/∂x = {sp.latex(Nx)}), por lo que requiere un factor integrante."
+        )
+        steps = prepend_classification_step(steps, classification, eq_latex)
         return {
-            "latex_eq": f"\\left({sp.latex(M)}\\right)dx + \\left({sp.latex(N)}\\right)dy = 0",
+            "latex_eq": eq_latex,
             "latex_general": sp.latex(sym_sol),
             "str_general": str(sym_sol),
             "latex_particular": None,
             "str_particular": None,
             "order": 1,
             "method_name": "Factores Integrantes (UANL Sec. 2.6)",
+            "classification": classification,
             "steps": steps,
             "plot_points": safe_plot_points(sym_sol, x, y, x0=x0)
         }
@@ -998,13 +1120,26 @@ def solve_integrating_factor_ode(M, N, x0=0.0, y0=None):
     
     # Resolver como exacta
     exact_res = solve_exact_ode(M_new, N_new, x0=x0, y0=y0)
-    # Combinar los pasos
-    for s_idx, st in enumerate(exact_res['steps'][2:], start=4):
-        st['num'] = s_idx
-        steps.append(st)
-        
+    # Combinar los pasos omitiendo los 3 primeros de exacta (clasificación, forma estándar, Euler)
+    for st in exact_res['steps'][3:]:
+        steps.append(dict(st))
+
+    eq_latex = f"\\left({sp.latex(M)}\\right)dx + \\left({sp.latex(N)}\\right)dy = 0"
+    mu_tipo = "μ(x)" if y not in fx.free_symbols else "μ(y)"
+    classification = make_classification(
+        clase=f"EDO Reducible a Exacta mediante Factor Integrante {mu_tipo}",
+        orden="1er Orden",
+        linealidad="No Lineal (en general)",
+        homogeneidad="N/A (Forma diferencial)",
+        metodo=f"Factor Integrante {mu_tipo} = {sp.latex(mu)}",
+        forma_estandar="M(x,y)dx + N(x,y)dy = 0 → μ(M dx + N dy) = 0",
+        razon=f"∂M/∂y = {sp.latex(My)} ≠ ∂N/∂x = {sp.latex(Nx)}, pero al multiplicar por {mu_tipo} = {sp.latex(mu)} la ecuación se vuelve exacta."
+    )
+    steps = prepend_classification_step(steps, classification, eq_latex)
+    exact_res['latex_eq'] = eq_latex
     exact_res['steps'] = steps
     exact_res['method_name'] = "Factores Integrantes (UANL Sec. 2.6)"
+    exact_res['classification'] = classification
     return exact_res
 
 
@@ -1077,18 +1212,581 @@ def solve_linear_first_order_ode(P, Q, var_dep=y, var_indep=x, x0=0.0, y0=None):
             pass
             
     plot_points = safe_plot_points(sol_gen_expr, var_indep, var_dep, x0=x0)
-    
+    eq_latex = f"\\frac{{d{dep_name}}}{{d{indep_name}}} + \\left({sp.latex(P)}\\right){dep_name} = {sp.latex(Q)}"
+    hom_label = "Homogénea" if sp.simplify(Q) == 0 else "No Homogénea"
+    classification = make_classification(
+        clase=f"EDO Lineal de Primer Orden ({hom_label})",
+        orden="1er Orden",
+        linealidad="Lineal",
+        homogeneidad=hom_label,
+        metodo=f"Factor Integrante μ({indep_name})",
+        forma_estandar=f"d{dep_name}/d{indep_name} + P({indep_name}){dep_name} = Q({indep_name})",
+        razon=(
+            f"Tanto {dep_name} como d{dep_name}/d{indep_name} aparecen de grado 1 sin multiplicarse entre sí, "
+            f"con P({indep_name}) = {sp.latex(P)} y Q({indep_name}) = {sp.latex(Q)}."
+        )
+    )
+    steps = prepend_classification_step(steps, classification, eq_latex)
+
     return {
-        "latex_eq": f"\\frac{{d{dep_name}}}{{d{indep_name}}} + \\left({sp.latex(P)}\\right){dep_name} = {sp.latex(Q)}",
+        "latex_eq": eq_latex,
         "latex_general": sol_gen_latex,
         "str_general": str(sol_gen_expr),
         "latex_particular": sol_part_latex,
         "str_particular": sol_part_latex,
         "order": 1,
-        "method_name": "Ecuaciones Diferenciales Lineales (UANL Sec. 2.7)",
+        "method_name": f"Ecuación Diferencial Lineal de 1er Orden ({hom_label})",
+        "classification": classification,
         "steps": steps,
         "plot_points": plot_points
     }
+
+
+def detect_bernoulli(dydx_y, var_dep=y, var_indep=x):
+    """
+    Detecta si dy/dx = expr(x, y) corresponde a una ecuación de Bernoulli:
+    dy/dx + P(x)y = Q(x)y^n  (con P != 0, Q != 0, n != 0, 1).
+    Retorna (P, Q, n_exp) o None.
+    """
+    try:
+        expanded = sp.expand(dydx_y)
+        terms = sp.Add.make_args(expanded)
+        linear_terms = []
+        other_terms = []
+        for term in terms:
+            ratio = sp.simplify(term / var_dep)
+            if var_dep not in ratio.free_symbols:
+                linear_terms.append(term)
+            else:
+                other_terms.append(term)
+
+        if not other_terms:
+            return None
+
+        R = sp.simplify(sum(other_terms))
+        if R == 0:
+            return None
+
+        # Para R = Q(x) * y^n, se cumple y * (dR/dy) / R = n (constante != 0, 1)
+        n_cand = sp.simplify(var_dep * sp.diff(R, var_dep) / R)
+        if n_cand.free_symbols & {var_dep, var_indep}:
+            return None
+        if n_cand == 0 or n_cand == 1:
+            return None
+
+        Q_expr = sp.simplify(R / (var_dep ** n_cand))
+        if var_dep in Q_expr.free_symbols:
+            return None
+
+        P_expr = sp.simplify(-sum(linear_terms) / var_dep) if linear_terms else sp.Integer(0)
+        if var_dep in P_expr.free_symbols or P_expr == 0:
+            return None
+
+        return P_expr, Q_expr, sp.nsimplify(n_cand)
+    except Exception:
+        return None
+
+
+def solve_bernoulli_ode(P, Q, n_exp, var_dep=y, var_indep=x, x0=0.0, y0=None):
+    """Resuelve ecuaciones diferenciales de Bernoulli dy/dx + P(x)y = Q(x)y^n paso a paso."""
+    dep_name = str(var_dep)
+    indep_name = str(var_indep)
+    steps = []
+
+    eq_latex = (
+        f"\\frac{{d{dep_name}}}{{d{indep_name}}} + \\left({sp.latex(P)}\\right){dep_name} "
+        f"= \\left({sp.latex(Q)}\\right){dep_name}^{{{sp.latex(n_exp)}}}"
+    )
+    classification = make_classification(
+        clase="Ecuación Diferencial de Bernoulli",
+        orden="1er Orden",
+        linealidad="No Lineal (reducible a Lineal)",
+        homogeneidad="No Homogénea",
+        metodo=f"Sustitución u = {dep_name}^({sp.latex(1 - n_exp)}) + Factor Integrante",
+        forma_estandar=f"d{dep_name}/d{indep_name} + P({indep_name}){dep_name} = Q({indep_name}){dep_name}ⁿ",
+        razon=(
+            f"Tiene la estructura dy/d{indep_name} + P({indep_name})y = Q({indep_name})yⁿ con "
+            f"P({indep_name}) = {sp.latex(P)}, Q({indep_name}) = {sp.latex(Q)} y exponente n = {sp.latex(n_exp)} (n ≠ 0, 1)."
+        )
+    )
+
+    one_minus_n = sp.simplify(1 - n_exp)
+    P_u = sp.simplify(one_minus_n * P)
+    Q_u = sp.simplify(one_minus_n * Q)
+
+    steps.append(make_step(
+        1,
+        'Sustitución de Bernoulli u = y^(1 - n)',
+        f'Como n = {sp.latex(n_exp)}, dividimos entre {dep_name}^{sp.latex(n_exp)} y definimos la variable auxiliar u:',
+        f"u = {dep_name}^{{1 - ({sp.latex(n_exp)})}} = {dep_name}^{{{sp.latex(one_minus_n)}}} \\implies \\frac{{du}}{{d{indep_name}}} = {sp.latex(one_minus_n)} {dep_name}^{{{sp.latex(-n_exp)}}} \\frac{{d{dep_name}}}{{d{indep_name}}}"
+    ))
+
+    steps.append(make_step(
+        2,
+        'Transformación a EDO Lineal en u',
+        f'Multiplicando toda la ecuación por (1 - n) = {sp.latex(one_minus_n)} y sustituyendo u, obtenemos una EDO lineal de primer orden:',
+        f"\\frac{{du}}{{d{indep_name}}} + \\left({sp.latex(P_u)}\\right)u = {sp.latex(Q_u)}"
+    ))
+
+    int_Pu = sp.integrate(P_u, var_indep)
+    mu = sp.simplify(sp.exp(int_Pu))
+    steps.append(make_step(
+        3,
+        f'Cálculo del Factor Integrante μ({indep_name})',
+        f'Resolvemos la ecuación lineal en u calculando el factor integrante μ({indep_name}) = e^(∫ P_u d{indep_name}):',
+        f"\\mu({indep_name}) = e^{{\\int \\left({sp.latex(P_u)}\\right) d{indep_name}}} = {sp.latex(mu)}"
+    ))
+
+    prod_rhs = sp.simplify(mu * Q_u)
+    int_prod = sp.integrate(prod_rhs, var_indep)
+    u_sol = sp.simplify((int_prod + C) / mu)
+
+    steps.append(make_step(
+        4,
+        'Integración y Despeje de u',
+        'Multiplicamos por μ, integramos ambos miembros y despejamos u:',
+        f"{sp.latex(mu)} \\cdot u = \\int \\left({sp.latex(prod_rhs)}\\right) d{indep_name} = {sp.latex(int_prod)} + C \\implies u = {sp.latex(u_sol)}"
+    ))
+
+    # Retorno a variable original y^(1-n) = u_sol
+    y_pow_expr = var_dep ** one_minus_n
+    sol_imp_latex = f"{sp.latex(y_pow_expr)} = {sp.latex(u_sol)}"
+    sol_gen_eq = sp.Eq(y_pow_expr, u_sol)
+    try:
+        desp = sp.solve(sol_gen_eq, var_dep)
+        if desp and one_minus_n != -1 and len(desp) == 1:
+            sol_gen_latex = f"{dep_name}({indep_name}) = {sp.latex(desp[0])}"
+            sol_for_plot = sp.Eq(var_dep, desp[0])
+        elif one_minus_n == -1:
+            sol_exp = sp.simplify(1 / u_sol)
+            sol_gen_latex = f"{dep_name}({indep_name}) = {sp.latex(sol_exp)}"
+            sol_for_plot = sp.Eq(var_dep, sol_exp)
+        else:
+            sol_gen_latex = sol_imp_latex
+            sol_for_plot = sol_gen_eq
+    except Exception:
+        sol_gen_latex = sol_imp_latex
+        sol_for_plot = sol_gen_eq
+
+    steps.append(make_step(
+        5,
+        f'Retorno a la Variable Original {dep_name}',
+        f'Sustituimos u = {sp.latex(y_pow_expr)} para expresar la solución general:',
+        sol_gen_latex
+    ))
+
+    sol_part_latex = None
+    active_plot_expr = sol_for_plot
+    if y0 is not None:
+        try:
+            u0 = sp.nsimplify(y0) ** one_minus_n
+            c_vals = sp.solve(sp.Eq(u_sol.subs(var_indep, sp.nsimplify(x0)), u0), C)
+            if c_vals:
+                u_part = sp.simplify(u_sol.subs(C, c_vals[0]))
+                if one_minus_n == -1:
+                    y_part = sp.simplify(1 / u_part)
+                    sol_part_latex = f"{dep_name}({indep_name}) = {sp.latex(y_part)}"
+                    active_plot_expr = sp.Eq(var_dep, y_part)
+                else:
+                    sol_part_latex = f"{sp.latex(y_pow_expr)} = {sp.latex(u_part)}"
+                    active_plot_expr = sp.Eq(y_pow_expr, u_part)
+                steps.append(make_step(
+                    6,
+                    'Solución Particular (PVI)',
+                    f'Evaluamos en {dep_name}({x0}) = {y0} para hallar C:',
+                    f"C = {sp.latex(c_vals[0])} \\implies {sol_part_latex}"
+                ))
+        except Exception:
+            pass
+
+    steps = prepend_classification_step(steps, classification, eq_latex)
+    return {
+        "latex_eq": eq_latex,
+        "latex_general": sol_gen_latex,
+        "str_general": str(sol_gen_eq),
+        "latex_particular": sol_part_latex,
+        "str_particular": sol_part_latex,
+        "order": 1,
+        "method_name": "Ecuación de Bernoulli",
+        "classification": classification,
+        "steps": steps,
+        "plot_points": safe_plot_points(active_plot_expr, var_indep, var_dep, x0=x0)
+    }
+
+
+def solve_linear_substitution_ode(dydx_y, var_indep=x, x0=0.0, y0=None):
+    """
+    Detecta y resuelve EDOs reducibles mediante sustitución lineal:
+    dy/dx = F(a*x + b*y + c) -> u = r*x + y.
+    """
+    try:
+        fx = sp.diff(dydx_y, var_indep)
+        fy = sp.diff(dydx_y, y)
+        if fx == 0 or fy == 0:
+            return None
+        ratio = sp.simplify(fx / fy)
+        if ratio.free_symbols & {var_indep, y}:
+            return None
+
+        # u = ratio*x + y  =>  y = u - ratio*x
+        F_u = sp.simplify(dydx_y.subs(y, u - ratio * var_indep))
+        if var_indep in F_u.free_symbols or y in F_u.free_symbols:
+            return None
+
+        indep_name = str(var_indep)
+        u_expr_orig = sp.simplify(ratio * var_indep + y)
+        du_dx = sp.simplify(ratio + F_u)
+        integrand_u = sp.simplify(1 / du_dx)
+        int_u = sp.integrate(integrand_u, u)
+
+        eq_latex = f"\\frac{{dy}}{{d{indep_name}}} = {sp.latex(dydx_y)}"
+        classification = make_classification(
+            clase="EDO Reducible por Sustitución Lineal",
+            orden="1er Orden",
+            linealidad="No Lineal",
+            homogeneidad="No Homogénea",
+            metodo=f"Sustitución u = {sp.latex(u_expr_orig)} → Variables Separables",
+            forma_estandar=f"dy/d{indep_name} = F(a{indep_name} + by + c)",
+            razon=f"El segundo miembro depende únicamente de la combinación lineal u = {sp.latex(u_expr_orig)}."
+        )
+
+        steps = [
+            make_step(
+                1,
+                'Cambio de Variable Lineal',
+                f'Definimos la nueva variable dependiente u = {sp.latex(u_expr_orig)} y derivamos respecto a {indep_name}:',
+                f"u = {sp.latex(u_expr_orig)} \\implies \\frac{{du}}{{d{indep_name}}} = {sp.latex(ratio)} + \\frac{{dy}}{{d{indep_name}}} = {sp.latex(du_dx)}"
+            ),
+            make_step(
+                2,
+                'Separación de Variables en u',
+                f'La ecuación se transforma en una EDO de variables separables entre u y {indep_name}:',
+                f"\\frac{{du}}{{{sp.latex(du_dx)}}} = d{indep_name}"
+            ),
+            make_step(
+                3,
+                'Integración de Ambos Miembros',
+                'Integramos respecto a u y respecto a la variable independiente:',
+                f"\\int \\left({sp.latex(integrand_u)}\\right) du = \\int d{indep_name} \\implies {sp.latex(int_u)} = {indep_name} + C"
+            )
+        ]
+
+        sol_imp = sp.simplify(int_u.subs(u, u_expr_orig) - var_indep)
+        sol_gen_latex = f"{sp.latex(sol_imp)} = C"
+        active_expr = sol_imp - C
+
+        try:
+            desp = sp.solve(sp.Eq(sol_imp, C), y)
+            if desp and len(desp) == 1:
+                sol_gen_latex = f"y({indep_name}) = {sp.latex(desp[0])}"
+                active_expr = sp.Eq(y, desp[0])
+        except Exception:
+            pass
+
+        steps.append(make_step(
+            4,
+            'Retorno a las Variables Originales',
+            f'Sustituimos de vuelta u = {sp.latex(u_expr_orig)} para obtener la solución general:',
+            sol_gen_latex
+        ))
+
+        sol_part_latex = None
+        if y0 is not None:
+            try:
+                c_val = sp.simplify(sol_imp.subs({var_indep: sp.nsimplify(x0), y: sp.nsimplify(y0)}))
+                sol_part_latex = f"{sp.latex(sol_imp)} = {sp.latex(c_val)}"
+                try:
+                    desp_p = sp.solve(sp.Eq(sol_imp, c_val), y)
+                    if desp_p and len(desp_p) == 1:
+                        sol_part_latex = f"y({indep_name}) = {sp.latex(desp_p[0])}"
+                        active_expr = sp.Eq(y, desp_p[0])
+                except Exception:
+                    pass
+                steps.append(make_step(
+                    5,
+                    'Solución Particular (PVI)',
+                    f'Evaluando y({x0}) = {y0}:',
+                    f"C = {sp.latex(c_val)} \\implies {sol_part_latex}"
+                ))
+            except Exception:
+                pass
+
+        steps = prepend_classification_step(steps, classification, eq_latex)
+        return {
+            "latex_eq": eq_latex,
+            "latex_general": sol_gen_latex,
+            "str_general": str(sol_imp) + " = C",
+            "latex_particular": sol_part_latex,
+            "str_particular": sol_part_latex,
+            "order": 1,
+            "method_name": "Sustitución Lineal (u = ax + by + c)",
+            "classification": classification,
+            "steps": steps,
+            "plot_points": safe_plot_points(active_expr, var_indep, y, x0=x0)
+        }
+    except Exception:
+        return None
+
+
+def detect_and_solve_constant_coeff_ode(eq, y_func, var_indep, order, x0=0.0, y0=None, y1=None):
+    """
+    Si una EDO de orden >= 2 escrita con y', y'' es lineal con coeficientes constantes,
+    la resuelve paso a paso mediante ecuación característica, casos de raíces y Coeficientes Indeterminados.
+    """
+    try:
+        expr = sp.expand(eq.lhs - eq.rhs)
+        y_x = y_func(var_indep)
+        deriv_syms = [y_x] + [y_x.diff(var_indep, k) for k in range(1, order + 1)]
+        dummy_syms = [sp.Symbol(f'_dy_{k}') for k in range(order + 1)]
+        subs_map = dict(zip(deriv_syms, dummy_syms))
+
+        alg_expr = sp.expand(expr.subs(subs_map))
+        poly = sp.Poly(alg_expr, *dummy_syms)
+        if poly.total_degree() != 1:
+            return None
+
+        coeffs_desc = []
+        for k in range(order, -1, -1):
+            c_k = sp.simplify(alg_expr.coeff(dummy_syms[k], 1))
+            if c_k.free_symbols & ({var_indep} | set(dummy_syms)):
+                return None
+            coeffs_desc.append(c_k)
+
+        rem_g = sp.simplify(-alg_expr.subs({ds: 0 for ds in dummy_syms}))
+        if any(ds in rem_g.free_symbols for ds in dummy_syms):
+            return None
+
+        # Normalizar signo líder positivo si es posible
+        if coeffs_desc[0].is_real and coeffs_desc[0] < 0:
+            coeffs_desc = [-c for c in coeffs_desc]
+            rem_g = -rem_g
+
+        poly_m = sum(c * (m ** (order - idx)) for idx, c in enumerate(coeffs_desc))
+        roots_dict = sp.roots(poly_m, m)
+        roots_list = sp.solve(sp.Eq(poly_m, 0), m)
+
+        indep_name = str(var_indep)
+        hom_label = "Homogénea" if rem_g == 0 else "No Homogénea"
+        orden_label = f"{order}° Orden"
+        classification = make_classification(
+            clase=f"EDO Lineal de {orden_label} con Coeficientes Constantes ({hom_label})",
+            orden=orden_label,
+            linealidad="Lineal",
+            homogeneidad=hom_label,
+            metodo="Ecuación Característica" + (" + Coeficientes Indeterminados" if rem_g != 0 else ""),
+            forma_estandar=f"a₂ y'' + a₁ y' + a₀ y = g({indep_name})" if order == 2 else f"P(D)y = g({indep_name})",
+            razon=(
+                f"Las derivadas de y aparecen de forma lineal (grado 1) con coeficientes constantes "
+                f"y término independiente g({indep_name}) = {sp.latex(rem_g)}."
+            )
+        )
+
+        steps = []
+        factored_m = sp.factor(poly_m)
+        char_latex = f"{sp.latex(poly_m)} = 0"
+        if factored_m != poly_m:
+            char_latex += f" \\implies {sp.latex(factored_m)} = 0"
+
+        steps.append(make_step(
+            1,
+            'Planteamiento de la Ecuación Característica',
+            f'Proponemos y({indep_name}) = e^(m·{indep_name}), reemplazando cada derivada y^(k) por m^k:',
+            char_latex
+        ))
+
+        roots_desc = []
+        yc_terms = []
+        c_counter = 1
+        processed_roots = set()
+
+        for r_val, mult in roots_dict.items():
+            if r_val in processed_roots:
+                continue
+            re_part, im_part = sp.re(r_val), sp.im(r_val)
+            if im_part != 0:
+                conj = sp.conjugate(r_val)
+                processed_roots.add(r_val)
+                processed_roots.add(conj)
+                alpha = sp.nsimplify(re_part)
+                beta = sp.nsimplify(abs(im_part))
+                roots_desc.append(
+                    f"• Raíces complejas conjugadas (Caso III): m = {sp.latex(alpha)} ± {sp.latex(beta)}i"
+                    + (f" (multiplicidad {mult})" if mult > 1 else "")
+                )
+                for k in range(mult):
+                    xk = var_indep**k if k > 0 else 1
+                    c1_sym = sp.Symbol(f'c_{c_counter}')
+                    c2_sym = sp.Symbol(f'c_{c_counter+1}')
+                    c_counter += 2
+                    yc_terms.append(sp.exp(alpha * var_indep) * (c1_sym * sp.cos(beta * var_indep) + c2_sym * sp.sin(beta * var_indep)) * xk)
+            else:
+                processed_roots.add(r_val)
+                r_sim = sp.nsimplify(r_val)
+                caso = "Caso I: Raíz real simple" if mult == 1 else f"Caso II: Raíz real repetida (mult. {mult})"
+                roots_desc.append(f"• {caso}: m = {sp.latex(r_sim)}")
+                for k in range(mult):
+                    xk = var_indep**k if k > 0 else 1
+                    c_sym = sp.Symbol(f'c_{c_counter}')
+                    c_counter += 1
+                    yc_terms.append(c_sym * xk * sp.exp(r_sim * var_indep))
+
+        steps.append(make_step(
+            2,
+            'Raíces Características y Construcción de y_c',
+            'Clasificamos las raíces obtenidas:\n' + '\n'.join(roots_desc),
+            f"m = {', '.join([sp.latex(r) for r in roots_list])}"
+        ))
+
+        yc = sum(yc_terms)
+        yp = sp.Integer(0)
+        if rem_g != 0:
+            full_sym_sol = sp.dsolve(eq, y_x)
+            full_rhs = full_sym_sol.rhs
+            c_symbols = [s for s in full_rhs.free_symbols if s.name.startswith('C')]
+            yp = sp.simplify(full_rhs.subs({cs: 0 for cs in c_symbols}))
+            steps.append(make_step(
+                3,
+                f'Solución Particular y_p({indep_name}) para g({indep_name}) ≠ 0',
+                f'Para el término no homogéneo g({indep_name}) = {sp.latex(rem_g)}, determinamos la solución particular y_p:',
+                f"y_p({indep_name}) = {sp.latex(yp)}"
+            ))
+
+        sol_gen_expr = yc + yp
+        sol_gen_latex = f"y({indep_name}) = {sp.latex(sol_gen_expr)}"
+        steps.append(make_step(
+            len(steps) + 1,
+            'Solución General (y = y_c + y_p)',
+            'Combinamos la solución homogénea y_c con la particular y_p:',
+            sol_gen_latex
+        ))
+
+        sol_part_expr = None
+        if y0 is not None and (y1 is not None or order == 1):
+            try:
+                c_syms = [s for s in sol_gen_expr.free_symbols if s.name.startswith('c_')]
+                eval_x0 = sp.nsimplify(x0)
+                eqs_pvi = [sp.Eq(sol_gen_expr.subs(var_indep, eval_x0), sp.nsimplify(y0))]
+                if y1 is not None and order >= 2:
+                    eqs_pvi.append(sp.Eq(sol_gen_expr.diff(var_indep).subs(var_indep, eval_x0), sp.nsimplify(y1)))
+                if len(eqs_pvi) == len(c_syms):
+                    sol_constants = sp.solve(eqs_pvi, c_syms)
+                    if isinstance(sol_constants, list) and sol_constants:
+                        sol_constants = sol_constants[0]
+                    if isinstance(sol_constants, dict) and sol_constants:
+                        sol_part_expr = sp.simplify(sol_gen_expr.subs(sol_constants))
+                        steps.append(make_step(
+                            len(steps) + 1,
+                            'Solución Particular del Problema de Valor Inicial (PVI)',
+                            f'Aplicando y({x0}) = {y0}' + (f", y'({x0}) = {y1}" if y1 is not None else "") + ':',
+                            f"y({indep_name}) = {sp.latex(sol_part_expr)}"
+                        ))
+            except Exception:
+                sol_part_expr = None
+
+        eq_latex = sp.latex(eq)
+        steps = prepend_classification_step(steps, classification, eq_latex)
+        active_sol = sol_part_expr if sol_part_expr is not None else sol_gen_expr
+        return {
+            "latex_eq": eq_latex,
+            "latex_general": sol_gen_latex,
+            "str_general": str(sol_gen_expr),
+            "latex_particular": f"y({indep_name}) = {sp.latex(sol_part_expr)}" if sol_part_expr is not None else None,
+            "str_particular": str(sol_part_expr) if sol_part_expr is not None else None,
+            "order": order,
+            "method_name": classification["clase"],
+            "classification": classification,
+            "steps": steps,
+            "plot_points": safe_plot_points(active_sol, var_indep, y, x0=x0)
+        }
+    except Exception:
+        return None
+
+
+def classify_general_ode(eq, y_func, var_indep, order):
+    """Clasifica cualquier EDO mediante análisis estructural y sp.classify_ode."""
+    y_x = y_func(var_indep)
+    orden_label = f"{order}er Orden" if order == 1 else f"{order}° Orden"
+    indep_name = str(var_indep)
+
+    # Detectar linealidad y homogeneidad estructuralmente
+    expr = sp.expand(eq.lhs - eq.rhs)
+    deriv_syms = [y_x] + [y_x.diff(var_indep, k) for k in range(1, order + 1)]
+    dummy_syms = [sp.Symbol(f'_dy_{k}') for k in range(order + 1)]
+    alg_expr = sp.expand(expr.subs(dict(zip(deriv_syms, dummy_syms))))
+    is_linear = False
+    is_homog = False
+    try:
+        poly = sp.Poly(alg_expr, *dummy_syms)
+        is_linear = (poly.total_degree() == 1)
+        if is_linear:
+            rem_g = sp.simplify(alg_expr.subs({ds: 0 for ds in dummy_syms}))
+            is_homog = (rem_g == 0)
+    except Exception:
+        is_linear = False
+
+    hints = ()
+    try:
+        hints = sp.classify_ode(eq, y_x)
+    except Exception:
+        hints = ()
+    hint_str = ' '.join(hints).lower()
+
+    if 'euler' in hint_str:
+        clase = f"EDO de Cauchy-Euler ({orden_label})"
+        metodo = "Sustitución y = x^r (Ecuación Indicial)"
+        forma = "a·x²y'' + b·xy' + c·y = g(x)"
+        razon = "Los coeficientes de cada derivada y^(k) son proporcionales a potencias x^k."
+    elif 'bernoulli' in hint_str:
+        clase = "Ecuación Diferencial de Bernoulli"
+        metodo = "Sustitución u = y^(1-n)"
+        forma = f"y' + P({indep_name})y = Q({indep_name})yⁿ"
+        razon = "Presenta un término lineal en y y un término no lineal Q(x)yⁿ."
+    elif 'separable' in hint_str:
+        clase = "EDO de Variables Separables"
+        metodo = "Separación de Variables"
+        forma = f"f({indep_name})d{indep_name} = g(y)dy"
+        razon = "Permite agrupar las expresiones de la variable independiente y dependiente en lados opuestos."
+    elif 'exact' in hint_str:
+        clase = "Ecuación Diferencial Exacta"
+        metodo = "Función Potencial Ψ(x,y) = C"
+        forma = "M dx + N dy = 0"
+        razon = "Cumple la condición de diferencial exacta."
+    elif '1st_homogeneous' in hint_str:
+        clase = "EDO Homogénea de 1er Orden"
+        metodo = "Sustitución y = v·x"
+        forma = "dy/dx = F(y/x)"
+        razon = "Puede expresarse como función del cociente y/x."
+    elif 'riccati' in hint_str:
+        clase = "Ecuación Diferencial de Riccati"
+        metodo = "Reducción a EDO Lineal de 2° Orden"
+        forma = "y' = q₀(x) + q₁(x)y + q₂(x)y²"
+        razon = "Es cuadrática en y con coeficientes dependientes de la variable independiente."
+    elif 'clairaut' in hint_str:
+        clase = "Ecuación Diferencial de Clairaut"
+        metodo = "Derivación Paramétrica p = y'"
+        forma = "y = x·y' + f(y')"
+        razon = "Tiene la forma y = xy' + f(y'), admitiendo soluciones lineales y envolvente singular."
+    elif is_linear:
+        hom_txt = "Homogénea" if is_homog else "No Homogénea"
+        clase = f"EDO Lineal de {orden_label} con Coeficientes Variables ({hom_txt})"
+        metodo = "Integración Analítica / Variación de Parámetros"
+        forma = f"aₙ({indep_name})y^(n) + ... + a₀({indep_name})y = g({indep_name})"
+        razon = "Todas las derivadas y la función incógnita y aparecen linealmente (grado 1)."
+    else:
+        clase = f"EDO No Lineal de {orden_label}"
+        metodo = "Integración Analítica Simbólica"
+        forma = f"F({indep_name}, y, y', ...) = 0"
+        razon = "Contiene potencias, productos o funciones no lineales de y o sus derivadas."
+
+    return make_classification(
+        clase=clase,
+        orden=orden_label,
+        linealidad="Lineal" if is_linear else "No Lineal",
+        homogeneidad=("Homogénea" if is_homog else "No Homogénea") if is_linear else "N/A (No Lineal)",
+        metodo=metodo,
+        forma_estandar=forma,
+        razon=razon
+    )
 
 
 # ==============================================================================
@@ -1299,11 +1997,14 @@ def parse_and_solve_ode(eq_str, x0=0.0, y0=None, y1=None):
         except Exception:
             pass
 
-    # 4. Caso NOTACIÓN DE DERIVADAS: dy/dx, y', y'', etc.
+    # 4. Caso NOTACIÓN DE DERIVADAS: dy/dx, dy/dt, y', y'', etc.
     s_deriv = clean_str
+    s_deriv = re.sub(r'd\^?2y\s*/\s*dt\^?2', "y''", s_deriv, flags=re.I)
     s_deriv = re.sub(r'd\^?2y\s*/\s*dx\^?2', "y''", s_deriv, flags=re.I)
     s_deriv = re.sub(r'd\^?2x\s*/\s*dy\^?2', "y''", s_deriv, flags=re.I)
+    s_deriv = re.sub(r'dy\s*/\s*dt', "y'", s_deriv, flags=re.I)
     s_deriv = re.sub(r'dy\s*/\s*dx', "y'", s_deriv, flags=re.I)
+    s_deriv = re.sub(r'd\s*/\s*dt\s*\(?\s*y\s*\)?', "y'", s_deriv, flags=re.I)
     s_deriv = re.sub(r'd\s*/\s*dx\s*\(?\s*y\s*\)?', "y'", s_deriv, flags=re.I)
     
     # Manejar caso dx/dy = 2x invirtiendo o tratándolo como derivada de x respecto a y
@@ -1313,6 +2014,14 @@ def parse_and_solve_ode(eq_str, x0=0.0, y0=None, y1=None):
         if m_dx:
             rhs_part = m_dx.group(1).strip()
             return parse_and_solve_ode(f"dx - ({rhs_part})dy = 0", x0=x0, y0=y0, y1=y1)
+
+    # Detectar variable independiente: 't' si hay dy/dt o si aparece 't' (ej: 3t, t^2) y no 'x'
+    uses_t = bool(re.search(r'd\s*y\s*/\s*d\s*t', clean_str, re.I)) or (
+        bool(re.search(r'(?:^|[^a-zA-Z_])t(?![a-zA-Z_])', s_deriv))
+        and not bool(re.search(r'(?:^|[^a-zA-Z_])x(?![a-zA-Z_])', s_deriv))
+    )
+    indep_sym = t if uses_t else x
+    indep_name = str(indep_sym)
 
     if '=' in s_deriv:
         lhs_str, rhs_str = s_deriv.split('=', 1)
@@ -1336,23 +2045,23 @@ def parse_and_solve_ode(eq_str, x0=0.0, y0=None, y1=None):
         e = re.sub(r'(\d+(?:\.\d+)?)\s*\(', r'\1*(', e)
         e = re.sub(r'\)\s*\(', ')*(', e)
         e = re.sub(r'\)\s*([a-zA-Z0-9])', r')*\1', e)
-        e = re.sub(r'\bx\s*y\b', 'x*y', e)
-        e = re.sub(r'\by\s*x\b', 'y*x', e)
-        e = re.sub(r'\bx\s*\(', 'x*(', e)
+        e = re.sub(r'\b' + indep_name + r'\s*y\b', indep_name + '*y', e)
+        e = re.sub(r'\by\s*' + indep_name + r'\b', 'y*' + indep_name, e)
+        e = re.sub(r'\b' + indep_name + r'\s*\(', indep_name + '*(', e)
         
         funcs = ['sin', 'cos', 'tan', 'cot', 'exp', 'log', 'sqrt']
         for fn in funcs:
-            e = re.sub(r'(\bx)\s*(' + fn + r'\b)', r'\1*\2', e)
+            e = re.sub(r'(\b' + indep_name + r')\s*(' + fn + r'\b)', r'\1*\2', e)
             
-        e = re.sub(r'\by\b(?!\()', 'y(x)', e)
-        e = e.replace('DIFFTWO', 'y(x).diff(x, 2)')
-        e = e.replace('DIFFONE', 'y(x).diff(x)')
+        e = re.sub(r'\by\b(?!\()', f'y({indep_name})', e)
+        e = e.replace('DIFFTWO', f'y({indep_name}).diff({indep_name}, 2)')
+        e = e.replace('DIFFONE', f'y({indep_name}).diff({indep_name})')
         e = e.replace('^', '**')
         return e
 
     y_func = sp.Function('y')
     local_dict_deriv = {
-        'x': x, 'y': y_func,
+        'x': x, 't': t, 'y': y_func,
         'exp': sp.exp, 'sin': sp.sin, 'cos': sp.cos, 'tan': sp.tan, 'cot': sp.cot,
         'ln': sp.log, 'log': sp.log, 'e': sp.E, 'pi': sp.pi, 'sqrt': sp.sqrt
     }
@@ -1364,12 +2073,12 @@ def parse_and_solve_ode(eq_str, x0=0.0, y0=None, y1=None):
     rhs = sp.nsimplify(parse_expr(rhs_expr_str, local_dict=local_dict_deriv, transformations=TRANSFORMATIONS))
     eq = sp.Eq(lhs, rhs)
     
-    derivs = [d for d in eq.atoms(sp.Derivative) if d.expr == y_func(x)]
+    derivs = [d for d in eq.atoms(sp.Derivative) if d.expr == y_func(indep_sym)]
     
     # 5. Si NO hay derivadas, es una ECUACIÓN ALGEBRAICA (5x + 3 = 4x + 6)
     if not derivs:
         syms = list(eq.free_symbols)
-        sym = x if x in syms else (y if y in syms else (syms[0] if syms else x))
+        sym = indep_sym if indep_sym in syms else (y if y in syms else (syms[0] if syms else x))
         sol = sp.solve(eq, sym)
         steps = build_algebraic_steps(eq, sym, sol)
         
@@ -1392,6 +2101,15 @@ def parse_and_solve_ode(eq_str, x0=0.0, y0=None, y1=None):
         sol_str_latex = f"{sym} = {sp.latex(sol[0])}" if len(sol) == 1 else (
             ", \\; ".join([f"{sym}_{{{i+1}}} = {sp.latex(s)}" for i, s in enumerate(sol)]) if sol else "\\text{Sin solución real}"
         )
+        alg_class = make_classification(
+            clase="Ecuación Algebraica",
+            orden="Orden 0 (No Diferencial)",
+            linealidad="Algebraica",
+            homogeneidad="N/A",
+            metodo="Despeje Algebraico Simbólico",
+            forma_estandar=f"f({sym}) = 0",
+            razon="No contiene derivadas ni diferenciales, solo expresiones algebraicas."
+        )
         return {
             "latex_eq": sp.latex(eq),
             "latex_general": sol_str_latex,
@@ -1400,6 +2118,7 @@ def parse_and_solve_ode(eq_str, x0=0.0, y0=None, y1=None):
             "str_particular": sol_str_latex,
             "order": 0,
             "method_name": "Ecuación Algebraica",
+            "classification": alg_class,
             "steps": steps,
             "plot_points": plot_points
         }
@@ -1407,84 +2126,135 @@ def parse_and_solve_ode(eq_str, x0=0.0, y0=None, y1=None):
     order = max([len(d.variables) for d in derivs], default=1)
     
     # Resolver ecuación diferencial estándar
-    diff_y = y_func(x).diff(x)
-    diff2_y = y_func(x).diff(x, 2)
+    diff_y = y_func(indep_sym).diff(indep_sym)
     
     if order == 1:
         try:
             dydx_sol = sp.solve(eq, diff_y)
             if dydx_sol:
                 dydx = dydx_sol[0]
-                has_y = y_func(x) in dydx.atoms(sp.Function)
+                has_y = y_func(indep_sym) in dydx.atoms(sp.Function)
                 
-                # Integración Directa dy/dx = f(x)
+                # 5.1 Integración Directa dy/dx = f(x)
                 if not has_y:
-                    f_int = sp.integrate(dydx, x)
-                    sol_gen = sp.Eq(y_func(x), f_int + C)
+                    f_int = sp.integrate(dydx, indep_sym)
+                    sol_gen = sp.Eq(y_func(indep_sym), f_int + C)
+                    eq_latex = sp.latex(eq)
+                    classification = make_classification(
+                        clase="EDO de Integración Directa (Separable)",
+                        orden="1er Orden",
+                        linealidad="Lineal",
+                        homogeneidad="No Homogénea" if dydx != 0 else "Homogénea",
+                        metodo=f"Integración Indefinida directa respecto a {indep_name}",
+                        forma_estandar=f"dy/d{indep_name} = f({indep_name})",
+                        razon=f"La derivada depende únicamente de la variable independiente {indep_name} (sin términos en y)."
+                    )
                     steps = [
-                        make_step(1, 'Identificación de la EDO de Integración Directa', 'La derivada dy/dx es igual a una función f(x) que depende únicamente de la variable independiente x:', f"\\frac{{dy}}{{dx}} = {sp.latex(dydx)}"),
-                        make_step(2, 'Separación de Diferenciales', 'Multiplicamos ambos miembros por el diferencial dx:', f"dy = \\left({sp.latex(dydx)}\\right)dx"),
-                        make_step(3, 'Integración Indefinida', 'Aplicamos el operador integral ∫ a ambos lados de la igualdad:', f"\\int dy = \\int \\left({sp.latex(dydx)}\\right)dx"),
-                        make_step(4, 'Solución General', 'La antiderivada de dy es y(x). Sumamos la constante arbitraria C:', f"y(x) = {sp.latex(f_int)} + C")
+                        make_step(1, 'Separación de Diferenciales', f'Multiplicamos ambos miembros por el diferencial d{indep_name}:', f"dy = \\left({sp.latex(dydx)}\\right)d{indep_name}"),
+                        make_step(2, 'Integración Indefinida', 'Aplicamos el operador integral ∫ a ambos lados de la igualdad:', f"\\int dy = \\int \\left({sp.latex(dydx)}\\right)d{indep_name}"),
+                        make_step(3, 'Solución General', 'La antiderivada de dy es y. Sumamos la constante arbitraria C:', f"y({indep_name}) = {sp.latex(f_int)} + C")
                     ]
                     
                     sol_part = None
                     if y0 is not None:
-                        c_val = sp.nsimplify(y0) - f_int.subs(x, sp.nsimplify(x0))
-                        sol_part = sp.Eq(y_func(x), f_int + c_val)
-                        steps.append(make_step(5, 'Solución Particular (PVI)', f'Sustituimos x₀ = {x0}, y(x₀) = {y0}:', f"y(x) = {sp.latex(f_int + c_val)}"))
-                        
+                        c_val = sp.nsimplify(y0) - f_int.subs(indep_sym, sp.nsimplify(x0))
+                        sol_part = sp.Eq(y_func(indep_sym), f_int + c_val)
+                        steps.append(make_step(4, 'Solución Particular (PVI)', f'Sustituimos {indep_name}₀ = {x0}, y({indep_name}₀) = {y0}:', f"y({indep_name}) = {sp.latex(f_int + c_val)}"))
+
+                    steps = prepend_classification_step(steps, classification, eq_latex)
                     return {
-                        "latex_eq": sp.latex(eq),
+                        "latex_eq": eq_latex,
                         "latex_general": sp.latex(sol_gen),
                         "str_general": str(sol_gen),
-                        "latex_particular": sp.latex(sol_part) if sol_part else None,
-                        "str_particular": str(sol_part) if sol_part else None,
+                        "latex_particular": sp.latex(sol_part) if sol_part is not None else None,
+                        "str_particular": str(sol_part) if sol_part is not None else None,
                         "order": 1,
                         "method_name": "Integración Directa (UANL Sec. 2.1)",
+                        "classification": classification,
                         "steps": steps,
-                        "plot_points": safe_plot_points(sol_part if sol_part else sol_gen, x, y, x0=x0)
+                        "plot_points": safe_plot_points(sol_part if sol_part is not None else sol_gen, indep_sym, y, x0=x0)
                     }
-                else:
-                    # Lineal de 1er orden dy/dx = A*y + B
-                    A = dydx.diff(y_func(x))
-                    B = sp.simplify(dydx - A*y_func(x))
-                    if (y_func(x) not in A.atoms(sp.Function)) and (y_func(x) not in B.atoms(sp.Function)):
-                        return solve_linear_first_order_ode(-A, B, var_dep=y, var_indep=x, x0=x0, y0=y0)
+
+                # 5.2 Lineal de 1er orden dy/dx = A*y + B
+                A = dydx.diff(y_func(indep_sym))
+                B = sp.simplify(dydx - A * y_func(indep_sym))
+                if (y_func(indep_sym) not in A.atoms(sp.Function)) and (y_func(indep_sym) not in B.atoms(sp.Function)):
+                    return solve_linear_first_order_ode(-A, B, var_dep=y, var_indep=indep_sym, x0=x0, y0=y0)
+
+                dydx_y = sp.simplify(dydx.subs(y_func(indep_sym), y))
+
+                # 5.3 Ecuación de Bernoulli: dy/dx + P(x)y = Q(x)y^n
+                bern = detect_bernoulli(dydx_y, var_dep=y, var_indep=indep_sym)
+                if bern is not None:
+                    P_b, Q_b, n_b = bern
+                    return solve_bernoulli_ode(P_b, Q_b, n_b, var_dep=y, var_indep=indep_sym, x0=x0, y0=y0)
+
+                # 5.4 Variables Separables: dy/dx = f(x)g(y) -> M = dydx_y, N = -1
+                sep_info = check_separable(dydx_y, sp.Integer(-1), var_indep=indep_sym)
+                if sep_info is not None:
+                    return solve_separable_ode(dydx_y, sp.Integer(-1), sep_info=sep_info, var_indep=indep_sym, x0=x0, y0=y0)
+
+                # 5.5 Sustitución Lineal: dy/dx = F(ax + by + c)
+                sub_res = solve_linear_substitution_ode(dydx_y, var_indep=indep_sym, x0=x0, y0=y0)
+                if sub_res is not None:
+                    return sub_res
+
+                # 5.6 Homogénea de 1er Orden: dy/dx = F(y/x)
+                if indep_sym == x:
+                    _x_pos = sp.Symbol('_x_pos', positive=True)
+                    ratio_v = sp.simplify(dydx_y.subs({x: _x_pos, y: v * _x_pos}))
+                    if _x_pos not in ratio_v.free_symbols:
+                        num_h, den_h = sp.fraction(sp.together(dydx_y))
+                        return solve_homogeneous_ode(sp.expand(num_h), sp.expand(-den_h), x0=x0, y0=y0)
         except Exception:
             pass
 
-    # Fallback general con sp.dsolve
-    sol_gen = sp.dsolve(eq, y_func(x))
+    # 6. Orden >= 2: Intentar resolver como EDO Lineal con Coeficientes Constantes
+    if order >= 2:
+        const_coeff_res = detect_and_solve_constant_coeff_ode(eq, y_func, indep_sym, order, x0=x0, y0=y0, y1=y1)
+        if const_coeff_res is not None:
+            return const_coeff_res
+
+    # 7. Fallback general con clasificación automática + sp.dsolve
+    classification = classify_general_ode(eq, y_func, indep_sym, order)
+    sol_gen = sp.dsolve(eq, y_func(indep_sym))
     ics = {}
     sx0 = sp.nsimplify(x0)
     if y0 is not None:
         ics[y_func(sx0)] = sp.nsimplify(y0)
     if y1 is not None and order > 1:
-        ics[y_func(x).diff(x).subs(x, sx0)] = sp.nsimplify(y1)
+        ics[y_func(indep_sym).diff(indep_sym).subs(indep_sym, sx0)] = sp.nsimplify(y1)
         
     sol_part = None
     if ics:
         try:
-            sol_part = sp.dsolve(eq, y_func(x), ics=ics)
+            cand_part = sp.dsolve(eq, y_func(indep_sym), ics=ics)
+            if (
+                cand_part is not None
+                and not cand_part.has(sp.zoo, sp.oo, sp.nan)
+                and not any(s.name.startswith('C') for s in getattr(cand_part, 'free_symbols', set()))
+            ):
+                sol_part = cand_part
         except Exception:
             sol_part = None
-            
+
+    eq_latex = sp.latex(eq)
     steps = [
-        make_step(1, 'Forma Canónica de la Ecuación Diferencial', f'EDO de orden {order} escrita en notación estándar:', sp.latex(eq)),
-        make_step(2, 'Resolución Analítica Paso a Paso', 'Aplicando los métodos de integración simbólica de la FIME UANL obtenemos la familia de curvas:', sp.latex(sol_gen))
+        make_step(1, 'Resolución Analítica Simbólica', f"Aplicando el método ({classification['metodo']}) obtenemos la solución general:", sp.latex(sol_gen))
     ]
     if sol_part is not None:
-        steps.append(make_step(3, 'Solución Particular Única del PVI', f'Aplicando las condiciones iniciales dadas:', sp.latex(sol_part)))
-        
+        steps.append(make_step(2, 'Solución Particular Única del PVI', 'Aplicando las condiciones iniciales dadas:', sp.latex(sol_part)))
+
+    steps = prepend_classification_step(steps, classification, eq_latex)
     return {
-        "latex_eq": sp.latex(eq),
+        "latex_eq": eq_latex,
         "latex_general": sp.latex(sol_gen),
         "str_general": str(sol_gen),
-        "latex_particular": sp.latex(sol_part) if sol_part else None,
-        "str_particular": str(sol_part) if sol_part else None,
+        "latex_particular": sp.latex(sol_part) if sol_part is not None else None,
+        "str_particular": str(sol_part) if sol_part is not None else None,
         "order": order,
-        "method_name": f"EDO de Orden {order}",
+        "method_name": classification["clase"],
+        "classification": classification,
         "steps": steps,
-        "plot_points": safe_plot_points(sol_part if sol_part else sol_gen, x, y, x0=x0)
+        "plot_points": safe_plot_points(sol_part if sol_part is not None else sol_gen, indep_sym, y, x0=x0)
     }

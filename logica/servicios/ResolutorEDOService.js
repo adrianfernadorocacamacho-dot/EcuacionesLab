@@ -15,12 +15,21 @@ export class ResolutorEDOService {
     let answerLatex = "";
     let pasos = [];
     let puntos = [];
+    let classification = null;
 
     if (tipo === "exp") {
       titulo = "Crecimiento / Decaimiento Exponencial";
       eqLatex = `\\frac{dy}{dx} = ${a}y`;
       const C = Number((y0 / Math.exp(a * x0)).toFixed(3));
       answerLatex = `y(x) = ${C}\\,e^{${a}x}`;
+      classification = {
+        clase: "EDO Lineal Homogénea de 1er Orden (Separable)",
+        orden: "1er Orden",
+        linealidad: "Lineal",
+        homogeneidad: "Homogénea",
+        metodo: "Separación de Variables",
+        razon: "Es proporcional a y con coeficiente constante; admite separación directa de variables."
+      };
       pasos = [
         new PasoSolucion(1, "Identificación de Variables y Forma Estándar", `Ecuación diferencial de variables separables:\n\n\\frac{dy}{dx} = ${a}y`),
         new PasoSolucion(2, "Clasificación de la Ecuación", "Ecuación Diferencial Ordinaria (EDO) de 1er Orden homogénea lineal."),
@@ -38,6 +47,14 @@ export class ResolutorEDOService {
       eqLatex = `\\frac{dy}{dx} = -${a}(y - ${b})`;
       const C = y0 - b;
       answerLatex = `y(x) = ${b} + (${C})\\,e^{-${a}x}`;
+      classification = {
+        clase: "EDO Lineal No Homogénea de 1er Orden (Separable)",
+        orden: "1er Orden",
+        linealidad: "Lineal",
+        homogeneidad: "No Homogénea",
+        metodo: "Separación de Variables",
+        razon: "Ecuación lineal de primer orden con término constante no nulo."
+      };
       pasos = [
         new PasoSolucion(1, "Identificación del Modelo Térmico", `La tasa de cambio de temperatura es proporcional a la diferencia con el ambiente (Ta = ${b}°C):\n\n\\frac{dy}{dx} = -${a}(y - ${b})`),
         new PasoSolucion(2, "Clasificación de la Ecuación", "EDO de 1er Orden separable con asíntota horizontal hacia la temperatura ambiente."),
@@ -56,6 +73,14 @@ export class ResolutorEDOService {
       const yp = a !== 0 ? b / a : 0;
       const C = y0 - yp;
       answerLatex = `y(x) = ${yp} + (${C})\\,e^{-${a}x}`;
+      classification = {
+        clase: "EDO Lineal de Primer Orden (No Homogénea)",
+        orden: "1er Orden",
+        linealidad: "Lineal",
+        homogeneidad: "No Homogénea",
+        metodo: "Factor Integrante μ(x)",
+        razon: "Tiene la forma estándar dy/dx + P(x)y = Q(x)."
+      };
       pasos = [
         new PasoSolucion(1, "Identificación de la Forma Canónica", `Ecuación lineal estándar y' + P(x)y = Q(x) con P(x) = ${a} y Q(x) = ${b}:\n\n\\frac{dy}{dx} + ${a}y = ${b}`),
         new PasoSolucion(2, "Cálculo del Factor Integrante μ(x)", `Calculamos el factor integrante μ(x) = e^(∫ ${a} dx):\n\n\\mu(x) = e^{${a}x}`),
@@ -73,6 +98,14 @@ export class ResolutorEDOService {
       eqLatex = `y'' + ${a}y = 0`;
       const w = Math.sqrt(Math.max(0.1, a));
       answerLatex = `y(x) = ${y0}\\cos(${w.toFixed(2)}x) + ${(y1/w).toFixed(2)}\\sin(${w.toFixed(2)}x)`;
+      classification = {
+        clase: "EDO Lineal de 2° Orden con Coeficientes Constantes (Homogénea)",
+        orden: "2° Orden",
+        linealidad: "Lineal",
+        homogeneidad: "Homogénea",
+        metodo: "Ecuación Característica",
+        razon: "Derivadas lineales de hasta segundo orden con coeficientes constantes e igualada a cero."
+      };
       pasos = [
         new PasoSolucion(1, "Identificación del Oscilador de 2º Orden", `EDO lineal homogénea con coeficientes constantes que modela movimiento armónico:\n\n\\frac{d^2y}{dx^2} + ${a}y = 0`),
         new PasoSolucion(2, "Planteamiento de la Ecuación Característica", `Proponemos y = e^(rx). Sustituyendo obtenemos la ecuación cuadrática:\n\nr^2 + ${a} = 0`),
@@ -90,6 +123,14 @@ export class ResolutorEDOService {
       const pow = Math.floor(b) + 1;
       eqLatex = `y' = ${a}x^{${Math.floor(b)}}`;
       answerLatex = `y(x) = \\frac{${a}}{${pow}}x^{${pow}} + ${y0}`;
+      classification = {
+        clase: "EDO de Integración Directa (Separable)",
+        orden: "1er Orden",
+        linealidad: "Lineal",
+        homogeneidad: "No Homogénea",
+        metodo: "Integración Indefinida Directa",
+        razon: "La derivada depende únicamente de la variable independiente x."
+      };
       pasos = [
         new PasoSolucion(1, "Identificación de Integración Directa", `La derivada solo depende de una potencia de x:\n\n\\frac{dy}{dx} = ${a}x^{${Math.floor(b)}}`),
         new PasoSolucion(2, "Separación de Diferenciales", `Multiplicamos por dx:\n\ndy = ${a}x^{${Math.floor(b)}}\\,dx`),
@@ -105,6 +146,7 @@ export class ResolutorEDOService {
     return {
       equation_input: titulo,
       latex_eq: eqLatex,
+      classification,
       steps: pasos,
       latex_particular: answerLatex,
       plot_points: puntos

@@ -3,7 +3,7 @@
    ============================================================================== */
 .solver-layout {
   display: grid;
-  grid-template-columns: 370px minmax(0, 1fr);
+  grid-template-columns: 400px minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
@@ -401,5 +401,323 @@
   padding: 2px 7px;
   border-radius: 4px;
   font-size: 9.5px;
+}
+
+/* ==============================================================================
+   TECLADO MATEMÁTICO, PÍLDORAS DE TEMAS Y CLASIFICACIÓN DE EDO
+   ============================================================================== */
+
+.keypad-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0 8px;
+}
+
+.keypad-header-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.keypad-mini-btn {
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  background: rgba(26, 15, 52, 0.85);
+  color: #c4b5fd;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.keypad-mini-btn:hover {
+  background: rgba(139, 92, 246, 0.3);
+  color: #ffffff;
+}
+
+.keypad-mini-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+.math-keypad {
+  background: rgba(14, 8, 30, 0.85);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 12px;
+  padding: 8px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.keypad-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.kp-btn {
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  background: rgba(30, 20, 60, 0.9);
+  color: #e2e8f0;
+  padding: 6px 4px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kp-btn:hover {
+  background: rgba(168, 85, 247, 0.38);
+  border-color: #c084fc;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.kp-btn:active {
+  transform: translateY(0);
+}
+
+.kp-btn.kp-accent {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.38);
+  color: #7dd3fc;
+}
+
+.kp-btn.kp-accent:hover {
+  background: rgba(56, 189, 248, 0.32);
+  color: #ffffff;
+}
+
+.kp-btn.kp-pvi {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #6ee7b7;
+}
+
+.kp-btn.kp-pvi:hover {
+  background: rgba(16, 185, 129, 0.35);
+  color: #ffffff;
+}
+
+.kp-btn.kp-backspace {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fca5a5;
+}
+
+.topic-pills-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+  align-items: center;
+}
+
+.topic-pill {
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  background: rgba(20, 12, 42, 0.85);
+  color: #c4b5fd;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.topic-pill:hover {
+  border-color: #a855f7;
+  color: #ffffff;
+  background: rgba(139, 92, 246, 0.28);
+}
+
+.topic-pill.active {
+  background: linear-gradient(135deg, #ec4899, #8b5cf6);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(236, 72, 153, 0.3);
+}
+
+.topic-more-wrap {
+  position: relative;
+}
+
+.all-topics-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  min-width: 260px;
+  max-height: 290px;
+  overflow-y: auto;
+  background: #130b29;
+  border: 1px solid rgba(168, 85, 247, 0.45);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.topic-menu-item {
+  border: 0;
+  background: transparent;
+  color: #e2e8f0;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.topic-menu-item:hover,
+.topic-menu-item.active {
+  background: rgba(168, 85, 247, 0.28);
+  color: #ffffff;
+}
+
+.equation-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.equation-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.quick-go-btn {
+  border: 0;
+  border-radius: 10px;
+  padding: 0 16px;
+  background: linear-gradient(135deg, #ec4899, #db2777);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.quick-go-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(236, 72, 153, 0.45);
+}
+
+.dynamic-examples-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.topic-template-hint {
+  width: 100%;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px dashed rgba(56, 189, 248, 0.35);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 11px;
+  color: #bae6fd;
+  line-height: 1.4;
+}
+
+/* TARJETA DE CLASIFICACIÓN DE LA EDO */
+.equation-classification-card {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.12), rgba(168, 85, 247, 0.14));
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 0 0 14px;
+}
+
+.class-card-top {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 8px;
+}
+
+.class-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #38bdf8;
+  text-transform: uppercase;
+}
+
+.class-title {
+  font-size: 14.5px;
+  color: #ffffff;
+  line-height: 1.3;
+}
+
+.class-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.class-meta-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(14, 8, 30, 0.72);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  color: #ddd6fe;
+}
+
+.class-reason {
+  margin: 0;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
+.light-mode .math-keypad,
+.light-mode .all-topics-dropdown {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.light-mode .kp-btn,
+.light-mode .topic-pill,
+.light-mode .keypad-mini-btn {
+  background: #ffffff;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+.light-mode .topic-menu-item {
+  color: #1e293b;
+}
+
+.light-mode .class-title {
+  color: #0f172a;
+}
+
+.light-mode .class-reason {
+  color: #334155;
+}
+
+.light-mode .class-meta-pill {
+  background: #ffffff;
+  color: #334155;
 }
 
